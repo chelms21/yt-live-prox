@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YT Live Stream Proxy</title>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <style>
+        :root {
+            --bg: #0f0f0f;
+            --card: #1e1e1e;
+            --primary: #ff0000;
+            --text: #ffffff;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+        }
+        .container {
+            width: 100%;
+            max-width: 800px;
+            background: var(--card);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+        h1 { font-size: 1.5rem; margin-bottom: 20px; text-align: center; }
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        input {
+            flex: 1;
+            padding: 12px;
+            border-radius: 6px;
+            border: 1px solid #333;
+            background: #000;
+            color: #fff;
+        }
+        button {
+            padding: 12px 24px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        button:hover { opacity: 0.8; }
+        button:disabled { background: #555; cursor: not-allowed; }
+        video {
+            width: 100%;
+            border-radius: 8px;
+            background: #000;
+            aspect-ratio: 16 / 9;
+        }
+        .status {
+            margin-top: 10px;
+            font-size: 0.9rem;
+            color: #aaa;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>YouTube Live M3U8 Player</h1>
+    
+    <div class="input-group">
+        <input type="text" id="ytUrl" placeholder="Paste YouTube Live URL here (e.g. https://www.youtube.com/watch?v=...)">
+        <button id="playBtn" onclick="loadStream()">Load Stream</button>
+    </div>
+
+    <video id="videoPlayer" controls></video>
+    <div id="status" class="status">Enter a URL to begin</div>
+</div>
+
+<script>
+    // Replace this with your actual Render URL after you deploy!
+    const BACKEND_URL = "https://yt-prox-repo.onrender.com/extract?url=";
+
+    async function loadStream() {
+        const input = document.getElementById('ytUrl');
+        const btn = document.getElementById('playBtn');
+        const status = document.getElementById('status');
+        const video = document.getElementById('videoPlayer');
+        
+        if (!input.value) return alert("Please paste a URL");
+
+        // UI Feedback
+        btn.disabled = true;
+        btn.innerText = "Extracting...";
+        status.innerText = "Talking to Render backend...";
+
+        try {
+            const response = await fetch(BACKEND_URL + encodeURIComponent(input.value));
+            const data = await response.json();
+
+            if (data.url) {
+                status.innerText = "Playing: " + (data.title || "Live Stream");
+                setupHls(data.url, video);
+            } else {
+                throw new Error("No stream URL found in response.");
+            }
+        } catch (err) {
+            console.error(err);
+            status.innerText = "Error: " + err.message;
+            alert("Failed to get stream. Is the backend running?");
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Load Stream";
+        }
+    }
+
+    function setupHls(url, videoElement) {
+        if (Hls.isSupported()) {
+            const hls = new Hls();
+            hls.loadSource(url);
+            hls.attachMedia(videoElement);
+            hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                videoElement.play();
+            });
+            
+            // Error handling for IP locking / Forbidden errors
+            hls.on(Hls.Events.ERROR, function (event, data) {
+                if (data.details === 'manifestLoadError' && data.response.code === 403) {
+                    document.getElementById('status').innerText = "Error 403: YouTube blocked the cross-IP request.";
+                }
+            });
+
+        } else if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
+            // Support for Safari
+            videoElement.src = url;
+            videoElement.addEventListener('loadedmetadata', function() {
+                videoElement.play();
+            });
+        }
+    }
+</script>
+
+</body>
+</html>
